@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculador de intereses</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f8fafc;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        .active-type {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .type-btn {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        input:focus, select:focus {
+            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
+        }
+        .gradient-text {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            -webkit-background-clip: text;
+            -webkit-fill-color: transparent;
+        }
+        #planillaTable th, #planillaTable td {
+            white-space: nowrap;
+            font-size: 0.7rem;
+            text-align: center;
+            vertical-align: middle;
+        }
+        #planillaTable th { padding: 0.5rem 0.75rem; }
+        #planillaTable td { padding: 0.5rem 0.75rem; }
+    </style>
+</head>
+<body class="text-slate-900 antialiased">
+
+    <nav class="sticky top-0 z-50 bg-white/70 backdrop-blur-md border-b border-slate-200/60">
+        <div class="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-indigo-200 shadow-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                </div>
+                <div>
+                    <span class="text-lg font-extrabold tracking-tight gradient-text leading-none block">Calculador de intereses</span>
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Herramienta de Facturación</span>
+                </div>
+            </div>
+            <div id="clock" class="hidden md:flex flex-col items-end">
+                <span class="text-sm font-semibold text-slate-600" id="current-time"></span>
+                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-tighter" id="current-date"></span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto px-6 py-4">
+        
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+            <button onclick="switchType('mora')" id="btn-mora" class="type-btn glass-card group flex flex-col items-center p-4 rounded-2xl border-2 border-slate-200 hover:border-indigo-300 bg-white">
+                <div class="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                    <span class="text-xl">🕒</span>
+                </div>
+                <span class="font-bold text-slate-800 text-sm">Interés por Mora</span>
+                <span class="text-[10px] text-slate-400 font-semibold">Gracia de 7 días</span>
+            </button>
+            
+            <button onclick="switchType('tarjeta')" id="btn-tarjeta" class="type-btn glass-card group flex flex-col items-center p-4 rounded-2xl border-2 border-slate-200 hover:border-orange-300 bg-white">
+                <div class="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                    <span class="text-xl">💳</span>
+                </div>
+                <span class="font-bold text-slate-800 text-sm">Recargo por Tarjetas</span>
+                <span class="text-[10px] text-slate-400 font-semibold">Tasa Axis Dinámica</span>
+            </button>
+            
+            <button onclick="switchType('deposito')" id="btn-deposito" class="type-btn glass-card group flex flex-col items-center p-4 rounded-2xl border-2 border-slate-200 hover:border-emerald-300 bg-white">
+                <div class="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                    <span class="text-xl">🏦</span>
+                </div>
+                <span class="font-bold text-slate-800 text-sm text-center leading-tight">Recargo por Depósito</span>
+                <span class="text-[10px] text-slate-400 font-semibold">Gestión Bancaria</span>
+            </button>
+        </div>
+
+        <div class="mb-4 relative">
+            <div class="bg-white rounded-2xl p-5 shadow-xl shadow-slate-200/50 border-2 border-slate-200">
+                <div id="form-header" class="mb-4 flex items-center gap-3">
+                    <div id="form-icon-circle" class="w-10 h-10 bg-slate-50 rounded-lg flex items-center justify-center text-lg italic">?</div>
+                    <div>
+                        <h3 id="form-title" class="text-base font-extrabold text-slate-800">Seleccione un tipo</h3>
+                        <p id="form-subtitle" class="text-xs text-slate-500 font-medium">Los campos aparecerán aquí automáticamente.</p>
+                    </div>
+                </div>
+
+                <form id="calcForm" onsubmit="calculate(event)">
+                    <div id="dynamic-fields" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-y-4 gap-x-4"></div>
+
+                    <div id="form-actions" class="hidden mt-4 pt-4 border-t border-slate-50 flex flex-col md:flex-row items-center justify-between gap-4">
+                        <div class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border-2 border-slate-200" id="formula-hint">
+                            <span class="text-sm">ℹ️</span>
+                            <p class="text-[10px] text-slate-500 font-medium leading-tight max-w-[280px]" id="formula-text"></p>
+                        </div>
+                        <button type="submit" class="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-8 rounded-xl shadow-lg shadow-indigo-100 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm">
+                            Registrar Operación
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-2xl shadow-slate-200/60 border-2 border-slate-200 overflow-hidden">
+            <div class="px-8 py-4 border-b border-slate-200 flex flex-col md:flex-row justify-end items-center gap-6">
+                <button onclick="exportToExcel()" id="exportBtn" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-8 rounded-2xl flex items-center gap-2 transition-all shadow-lg shadow-emerald-100">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Exportar a Excel
+                </button>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table id="planillaTable" class="w-full">
+                    <thead>
+                        <tr class="bg-slate-50/50 text-[10px] font-extrabold text-slate-400 uppercase tracking-widest border-b border-slate-50">
+                            <th>Fecha</th>
+                            <th>Operador</th>
+                            <th>Referencia</th>
+                            <th>Detalle Operación</th>
+                            <th>Importe</th>
+                            <th>Interés</th>
+                            <th>Total Final</th>
+                            <th class="w-12"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTable" class="divide-y divide-slate-50/60">
+                        <tr>
+                            <td colspan="8" class="px-8 py-20 text-center">
+                                <div class="flex flex-col items-center">
+                                    <div class="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-slate-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+                                    </div>
+                                    <p class="text-slate-400 font-semibold tracking-tight">Cargando...</p>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let currentType = '';
+        let calculations = [];
+        let useApi = false;
+        const STORAGE_KEY = 'calculador-intereses-data';
+        const API_BASE = '';
+
+        function apiUrl(path) {
+            return (API_BASE ? API_BASE.replace(/\/$/, '') : '') + path;
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('current-time').textContent = now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            document.getElementById('current-date').textContent = now.toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        function loadData() {
+            fetch(apiUrl('/api/calculations'))
+                .then(r => r.ok ? r.json() : Promise.reject())
+                .then(data => {
+                    calculations = Array.isArray(data.calculations) ? data.calculations : [];
+                    useApi = true;
+                    updateTable();
+                })
+                .catch(() => {
+                    try {
+                        const saved = localStorage.getItem(STORAGE_KEY);
+                        if (saved) {
+                            const data = JSON.parse(saved);
+                            calculations = Array.isArray(data.calculations) ? data.calculations : [];
+                        }
+                    } catch (e) {}
+                    updateTable();
+                });
+        }
+
+        function switchType(type) {
+            currentType = type;
+            const container = document.getElementById('dynamic-fields');
+            const actions = document.getElementById('form-actions');
+            const title = document.getElementById('form-title');
+            const subtitle = document.getElementById('form-subtitle');
+            const iconCircle = document.getElementById('form-icon-circle');
+            const formulaText = document.getElementById('formula-text');
+            
+            document.querySelectorAll('.type-btn').forEach(btn => {
+                btn.classList.remove('active-type', 'border-indigo-600', 'border-orange-600', 'border-emerald-600', 'bg-indigo-50/30', 'bg-orange-50/30', 'bg-emerald-50/30');
+            });
+
+            actions.classList.remove('hidden');
+            let fields = '';
+            
+            const dropdownOperador = `
+                <div class="relative group">
+                    <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-1 group-focus-within:text-indigo-600 transition-colors">Operador</label>
+                    <select name="operador" required class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 text-slate-700 font-bold text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all cursor-pointer">
+                        <option value="" disabled selected>Seleccione Nombre</option>
+                        <option value="ARACELI MONDRAGON">ARACELI MONDRAGON</option>
+                        <option value="ELIANA RIVERO">ELIANA RIVERO</option>
+                        <option value="NOELIA LOPEZ">NOELIA LOPEZ</option>
+                        <option value="SILVINA PEDRINI">SILVINA PEDRINI</option>
+                    </select>
+                </div>
+            `;
+
+            const fieldWrapper = (label, name, typeInput = "text", value = "", extraAttr = "") => `
+                <div class="relative group">
+                    <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-1 group-focus-within:text-indigo-600 transition-colors">${label}</label>
+                    <input type="${typeInput}" name="${name}" value="${value}" ${extraAttr} required class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 text-slate-700 font-bold text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all placeholder:text-slate-300">
+                </div>
+            `;
+
+            const baseFields = () => `
+                ${fieldWrapper('Referencia Quiter', 'refQuiter', 'number')}
+                ${fieldWrapper('Fecha Comprobante', 'fechaComprobante', 'date')}
+                ${fieldWrapper('Importe Cobrado ($)', 'importe', 'number', '', 'step="0.01" placeholder="0.00"')}
+            `;
+
+            switch(type) {
+                case 'mora':
+                    document.getElementById('btn-mora').classList.add('active-type', 'border-indigo-600', 'bg-indigo-50/30');
+                    title.innerText = 'Cálculo por Mora';
+                    subtitle.innerText = 'Liquidación basada en días de retraso con periodo de gracia.';
+                    iconCircle.innerText = '🕒';
+                    iconCircle.className = "w-10 h-10 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center text-lg";
+                    formulaText.innerText = "Fórmula: Importe x Tasa / 365 x (Días totales - 7 de gracia).";
+                    fields = dropdownOperador + fieldWrapper('Referencia Quiter', 'refQuiter', 'number') + fieldWrapper('Fecha Boleto', 'fechaBoleto', 'date') + fieldWrapper('Fecha Comprobante', 'fechaComprobante', 'date') + fieldWrapper('Importe Cobrado ($)', 'importe', 'number', '', 'step="0.01"') + fieldWrapper('Tasa Anual (%)', 'tasa', 'number', '60', 'step="0.1"');
+                    break;
+                case 'tarjeta':
+                    document.getElementById('btn-tarjeta').classList.add('active-type', 'border-orange-600', 'bg-orange-50/30');
+                    title.innerText = 'Recargo por Tarjeta';
+                    subtitle.innerText = 'Recargo porcentual directo según el procesador Axis.';
+                    iconCircle.innerText = '💳';
+                    iconCircle.className = "w-10 h-10 bg-orange-100 text-orange-600 rounded-lg flex items-center justify-center text-lg";
+                    formulaText.innerText = "Fórmula: Importe x Tasa Axis. El interés se suma al capital original.";
+                    fields = dropdownOperador + baseFields() + fieldWrapper('Tasa Axis (%)', 'tasaAxis', 'number', '2', 'step="0.1"') + `
+                        <div class="relative group">
+                            <label class="block text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-1">Cuotas</label>
+                            <select name="cuotas" class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 text-slate-700 font-bold text-sm focus:bg-white focus:border-orange-500 outline-none transition-all cursor-pointer">
+                                ${Array.from({length: 12}, (_, i) => `<option value="${i+1}">${i+1} Cuota${i > 0 ? 's' : ''}</option>`).join('')}
+                            </select>
+                        </div>`;
+                    break;
+                case 'deposito':
+                    document.getElementById('btn-deposito').classList.add('active-type', 'border-emerald-600', 'bg-emerald-50/30');
+                    title.innerText = 'Depósito Bancario';
+                    subtitle.innerText = 'Recargo administrativo por procesamiento de transferencias.';
+                    iconCircle.innerText = '🏦';
+                    iconCircle.className = "w-10 h-10 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center text-lg";
+                    formulaText.innerText = "Fórmula: Importe x Tasa de Recargo fija sobre el total cobrado.";
+                    fields = dropdownOperador + baseFields() + fieldWrapper('Tasa de Recargo (%)', 'tasa', 'number', '1', 'step="0.1"');
+                    break;
+            }
+            container.innerHTML = fields;
+        }
+
+        function calculate(e) {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+            
+            let interes = 0;
+            let detalle = '';
+            const capital = parseFloat(data.importe);
+            
+            if (currentType === 'mora') {
+                const f1 = new Date(data.fechaBoleto);
+                const f2 = new Date(data.fechaComprobante);
+                const diffDays = Math.ceil((f2 - f1) / (1000 * 60 * 60 * 24));
+                const diasInteres = Math.max(0, diffDays - 7);
+                interes = (capital * (parseFloat(data.tasa) / 100) / 365) * diasInteres;
+                detalle = `${diffDays} días (${diasInteres} facturables al ${data.tasa}%)`;
+            } else if (currentType === 'tarjeta') {
+                const tasa = parseFloat(data.tasaAxis) / 100;
+                interes = capital * tasa;
+                detalle = `Axis ${data.tasaAxis}% | ${data.cuotas} cuotas`;
+            } else if (currentType === 'deposito') {
+                interes = capital * (parseFloat(data.tasa) / 100);
+                detalle = `Recargo fijo ${data.tasa}%`;
+            }
+
+            const total = capital + interes;
+            const item = {
+                id: Date.now(),
+                operador: data.operador,
+                ref: data.refQuiter,
+                tipo: currentType.toUpperCase(),
+                detalle: detalle,
+                importe: capital.toFixed(2),
+                interes: interes.toFixed(2),
+                total: total.toFixed(2),
+                fechaComprobante: data.fechaComprobante
+            };
+
+            if (useApi) {
+                fetch(apiUrl('/api/calculations'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(item)
+                })
+                    .then(r => r.ok ? r.json() : Promise.reject())
+                    .then(data => {
+                        calculations = data.calculations || [];
+                        updateTable();
+                    })
+                    .catch(() => {
+                        calculations.unshift(item);
+                        updateTable();
+                        alert('No se pudo guardar en el servidor. Los datos se guardaron localmente.');
+                    });
+            } else {
+                calculations.unshift(item);
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ calculations })); } catch (e) {}
+                updateTable();
+            }
+            e.target.reset();
+            switchType(currentType);
+        }
+
+        function remove(id) {
+            if (useApi) {
+                fetch(apiUrl('/api/calculations/' + id), { method: 'DELETE' })
+                    .then(r => r.ok ? r.json() : Promise.reject())
+                    .then(data => {
+                        calculations = data.calculations || calculations.filter(c => c.id !== id);
+                        updateTable();
+                    })
+                    .catch(() => {
+                        calculations = calculations.filter(c => c.id !== id);
+                        updateTable();
+                    });
+            } else {
+                calculations = calculations.filter(c => c.id !== id);
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ calculations })); } catch (e) {}
+                updateTable();
+            }
+        }
+
+        function updateTable() {
+            const tbody = document.getElementById('historyTable');
+            const exportBtn = document.getElementById('exportBtn');
+            
+            if (calculations.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="px-8 py-20 text-center text-slate-400">Sin registros</td></tr>';
+                exportBtn.classList.add('hidden');
+                return;
+            }
+
+            exportBtn.classList.remove('hidden');
+            tbody.innerHTML = calculations.map(c => `
+                <tr class="hover:bg-slate-50/50 transition-colors group">
+                    <td class="font-bold text-slate-600">${c.fechaComprobante || ''}</td>
+                    <td><span class="text-indigo-600 font-extrabold uppercase">${c.operador || ''}</span></td>
+                    <td><span class="font-extrabold text-slate-700">#${c.ref || ''}</span></td>
+                    <td><span class="font-black px-2 py-0.5 rounded-full uppercase ${getBadgeClass(c.tipo)}">${c.tipo || ''}</span> <span class="text-slate-500 font-bold">${c.detalle || ''}</span></td>
+                    <td class="font-bold text-slate-500">$${c.importe || ''}</td>
+                    <td class="font-bold text-indigo-600">+$${c.interes || ''}</td>
+                    <td class="font-extrabold text-slate-900">$${c.total || ''}</td>
+                    <td>
+                        <button onclick="remove(${c.id})" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-red-50 transition-all inline-flex mx-auto">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function getBadgeClass(tipo) {
+            if(tipo === 'MORA') return 'bg-indigo-100 text-indigo-700';
+            if(tipo === 'TARJETA') return 'bg-orange-100 text-orange-700';
+            return 'bg-emerald-100 text-emerald-700';
+        }
+
+        function exportToExcel() {
+            const worksheet = XLSX.utils.json_to_sheet(calculations.map(c => ({
+                'OPERADOR': c.operador,
+                'REF QUITER': c.ref,
+                'TIPO': c.tipo,
+                'DESCRIPCIÓN': c.detalle,
+                'FECHA COMPROBANTE': c.fechaComprobante,
+                'IMPORTE BASE': parseFloat(c.importe),
+                'INTERES': parseFloat(c.interes),
+                'TOTAL': parseFloat(c.total)
+            })));
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Liquidación");
+            XLSX.writeFile(workbook, `Liquidacion_Intereses_${new Date().getTime()}.xlsx`);
+        }
+
+        switchType('mora');
+        loadData();
+    </script>
+</body>
+</html>
