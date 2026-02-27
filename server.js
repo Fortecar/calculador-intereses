@@ -1,89 +1,85 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const fs = require('fs');
+const mongoose = require('mongoose');
+require('dotenv').config();
+const { mongodbConn } = require('./database/dbConnection');
 
 const app = express();
-const PORT = process.env.PORT || 3005;
-const DATA_FILE = path.join(__dirname, 'data', 'intereses.json');
+const PORT = process.env.PORT;
+const MONGODB_URI = process.env.MONGODB_URI;
 
-let lastWrite = Promise.resolve();
+if (!MONGODB_URI) {
+  console.error('Missing MONGODB_URI in environment.');
+  process.exit(1);
+}
 
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(__dirname));
 
-function readData() {
+const calculationSchema = new mongoose.Schema(
+  {
+    id: { type: Number, index: true },
+    operador: String,
+    ref: String,
+    tipo: String,
+    detalle: String,
+    importe: String,
+    interes: String,
+    total: String,
+    fechaComprobante: String
+  },
+  { timestamps: true }
+);
+
+const Calculation = mongoose.model('Calculation', calculationSchema);
+
+app.get('/api/calculations', async (req, res) => {
   try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    return JSON.parse(raw);
-  } catch (e) {
-    return { calculations: [] };
-  }
-}
-
-function writeData(data) {
-  const dir = path.dirname(DATA_FILE);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf8');
-}
-
-function runMutated(fn) {
-  return new Promise((resolve, reject) => {
-    lastWrite = lastWrite
-      .then(() => {
-        try {
-          resolve(fn());
-        } catch (e) {
-          reject(e);
-        }
-      })
-      .catch(reject);
-  });
-}
-
-app.get('/api/calculations', (req, res) => {
-  try {
-    const data = readData();
-    res.json(data);
+    const calculations = await Calculation.find({})
+      .sort({ createdAt: -1 })
+      .lean();
+    res.json({ calculations });
   } catch (e) {
     res.status(500).json({ error: 'Error al leer los datos' });
   }
 });
 
-app.post('/api/calculations', (req, res) => {
+app.post('/api/calculations', async (req, res) => {
   const item = req.body;
   if (!item || typeof item !== 'object') {
     return res.status(400).json({ error: 'Cuerpo inválido' });
   }
-  runMutated(() => {
-    const data = readData();
-    const calculations = Array.isArray(data.calculations) ? data.calculations : [];
-    item.id = item.id || Date.now();
-    calculations.unshift(item);
-    data.calculations = calculations;
-    writeData(data);
-    return { calculations };
-  })
-    .then(data => res.json(data))
-    .catch(() => res.status(500).json({ error: 'Error al guardar' }));
+  try {
+    const payload = { ...item, id: item.id || Date.now() };
+    await Calculation.create(payload);
+    const calculations = await Calculation.find({})
+      .sort({ createdAt: -1 })
+      .lean();
+    res.json({ calculations });
+  } catch (e) {
+    res.status(500).json({ error: 'Error al guardar' });
+  }
 });
 
-app.delete('/api/calculations/:id', (req, res) => {
+app.delete('/api/calculations/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) return res.status(400).json({ error: 'ID inválido' });
-  runMutated(() => {
-    const data = readData();
-    const calculations = Array.isArray(data.calculations) ? data.calculations : [];
-    data.calculations = calculations.filter(c => c.id !== id);
-    writeData(data);
-    return { calculations: data.calculations };
-  })
-    .then(data => res.json(data))
-    .catch(() => res.status(500).json({ error: 'Error al eliminar' }));
+  try {
+    await Calculation.deleteOne({ id });
+    const calculations = await Calculation.find({})
+      .sort({ createdAt: -1 })
+      .lean();
+    res.json({ calculations });
+  } catch (e) {
+    res.status(500).json({ error: 'Error al eliminar' });
+  }
 });
 
 const HOST = process.env.HOST || '0.0.0.0';
+mongodbConn();
+
 app.listen(PORT, HOST, () => {
   console.log('\n========================================');
   console.log('Calculador de Intereses - Servidor iniciado');
@@ -96,7 +92,8 @@ app.listen(PORT, HOST, () => {
       const ipOutput = execSync('ipconfig', { encoding: 'utf8' });
       const ipMatches = ipOutput.match(/IPv4[^\n]*:\s*(\d+\.\d+\.\d+\.\d+)/g);
       if (ipMatches) {
-        const ips = ipMatches.map(m => m.match(/(\d+\.\d+\.\d+\.\d+)/)[1])
+        const ips = ipMatches
+          .map(m => m.match(/(\d+\.\d+\.\d+\.\d+)/)[1])
           .filter(ip => !ip.startsWith('127.') && !ip.startsWith('169.254.'));
         if (ips.length > 0) {
           console.log('\nAcceso desde la red:');

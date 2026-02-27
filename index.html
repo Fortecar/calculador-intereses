@@ -120,17 +120,8 @@
         </div>
 
         <div class="bg-white rounded-2xl shadow-2xl shadow-slate-200/60 border-2 border-slate-200 overflow-hidden">
-            <div class="px-8 py-4 border-b border-slate-200 flex flex-col md:flex-row justify-end items-center gap-4">
-                <input id="jsonFileInput" type="file" accept="application/json" class="hidden" aria-label="Importar archivo JSON" />
-                <button onclick="triggerJsonImport()" id="importJsonBtn" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 px-6 rounded-2xl flex items-center gap-2 transition-all">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                    Importar JSON
-                </button>
-                <button onclick="exportToJson()" id="exportJsonBtn" class="hidden bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-6 rounded-2xl flex items-center gap-2 transition-all shadow-lg shadow-indigo-100">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                    Exportar JSON
-                </button>
-                <button onclick="exportToExcel()" id="exportBtn" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-6 rounded-2xl flex items-center gap-2 transition-all shadow-lg shadow-emerald-100">
+            <div class="px-8 py-4 border-b border-slate-200 flex flex-col md:flex-row justify-end items-center gap-6">
+                <button onclick="exportToExcel()" id="exportBtn" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-8 rounded-2xl flex items-center gap-2 transition-all shadow-lg shadow-emerald-100">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     Exportar a Excel
                 </button>
@@ -171,7 +162,6 @@
         let currentType = '';
         let calculations = [];
         let useApi = false;
-        const STORAGE_KEY = 'calculador-intereses-data';
         const API_BASE = '';
 
         function apiUrl(path) {
@@ -195,29 +185,10 @@
                     updateTable();
                 })
                 .catch(() => {
-                    let loadedFromStorage = false;
-                    try {
-                        const saved = localStorage.getItem(STORAGE_KEY);
-                        if (saved) {
-                            const data = JSON.parse(saved);
-                            calculations = Array.isArray(data.calculations) ? data.calculations : [];
-                            loadedFromStorage = true;
-                        }
-                    } catch (e) {}
-
-                    if (loadedFromStorage) {
-                        updateTable();
-                        return;
-                    }
-
-                    fetch('data/intereses.json')
-                        .then(r => r.ok ? r.json() : Promise.reject())
-                        .then(data => {
-                            calculations = Array.isArray(data.calculations) ? data.calculations : [];
-                            try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ calculations })); } catch (e) {}
-                            updateTable();
-                        })
-                        .catch(() => updateTable());
+                    useApi = false;
+                    calculations = [];
+                    updateTable();
+                    alert('No se pudo conectar con el servidor. Verifique el backend.');
                 });
         }
 
@@ -351,14 +322,10 @@
                         updateTable();
                     })
                     .catch(() => {
-                        calculations.unshift(item);
-                        updateTable();
                         alert('No se pudo guardar en el servidor. Los datos se guardaron localmente.');
                     });
             } else {
-                calculations.unshift(item);
-                try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ calculations })); } catch (e) {}
-                updateTable();
+                alert('No hay conexión con el servidor para guardar los datos.');
             }
             e.target.reset();
             switchType(currentType);
@@ -373,30 +340,24 @@
                         updateTable();
                     })
                     .catch(() => {
-                        calculations = calculations.filter(c => c.id !== id);
-                        updateTable();
+                        alert('No se pudo eliminar en el servidor.');
                     });
             } else {
-                calculations = calculations.filter(c => c.id !== id);
-                try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ calculations })); } catch (e) {}
-                updateTable();
+                alert('No hay conexión con el servidor para eliminar.');
             }
         }
 
         function updateTable() {
             const tbody = document.getElementById('historyTable');
             const exportBtn = document.getElementById('exportBtn');
-            const exportJsonBtn = document.getElementById('exportJsonBtn');
             
             if (calculations.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="8" class="px-8 py-20 text-center text-slate-400">Sin registros</td></tr>';
                 exportBtn.classList.add('hidden');
-                exportJsonBtn.classList.add('hidden');
                 return;
             }
 
             exportBtn.classList.remove('hidden');
-            exportJsonBtn.classList.remove('hidden');
             tbody.innerHTML = calculations.map(c => `
                 <tr class="hover:bg-slate-50/50 transition-colors group">
                     <td class="font-bold text-slate-600">${c.fechaComprobante || ''}</td>
@@ -435,42 +396,6 @@
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, "Liquidación");
             XLSX.writeFile(workbook, `Liquidacion_Intereses_${new Date().getTime()}.xlsx`);
-        }
-
-        function triggerJsonImport() {
-            const input = document.getElementById('jsonFileInput');
-            input.value = '';
-            input.click();
-        }
-
-        document.getElementById('jsonFileInput').addEventListener('change', (e) => {
-            const file = e.target.files && e.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                try {
-                    const data = JSON.parse(reader.result);
-                    calculations = Array.isArray(data.calculations) ? data.calculations : [];
-                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ calculations })); } catch (err) {}
-                    updateTable();
-                } catch (err) {
-                    alert('El archivo JSON no es válido.');
-                }
-            };
-            reader.readAsText(file);
-        });
-
-        function exportToJson() {
-            const payload = JSON.stringify({ calculations }, null, 2);
-            const blob = new Blob([payload], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `intereses_${new Date().getTime()}.json`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
         }
 
         switchType('mora');
