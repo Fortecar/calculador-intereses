@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const mongodbConn = async () => {
   try {
     await mongoose.connect(process.env.MONGODB_URI, {
-      dbName: process.env.MONGODB_NAME_CALCULATOR || process.env.MONGODB_DB
+      dbName: process.env.MONGODB_NAME_INTEREST_CALCULATOR || process.env.MONGODB_DB
     });
 
     console.log('MongoDB connection successful');
